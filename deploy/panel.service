@@ -1,0 +1,17 @@
+[Unit]
+Description=Panel de control
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/panel-de-control
+Environment=NODE_ENV=production
+Environment=PANEL_DATA_DIR=/opt/panel-de-control/data
+Environment=API_PORT=3000
+ExecStart=/usr/bin/node server-dist/index.js
+Restart=on-failure
+RestartSec=3
+User=panel
+
+[Install]
+WantedBy=multi-user.target

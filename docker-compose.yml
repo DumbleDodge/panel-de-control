@@ -1,0 +1,9 @@
+services:
+  panel-de-control:
+    build: .
+    container_name: panel-de-control
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    volumes:
+      - ./data:/app/data

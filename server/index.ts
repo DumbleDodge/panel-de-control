@@ -1,0 +1,394 @@
+import crypto from 'node:crypto'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import express from 'express'
+import type { BudgetTransaction } from './budgetStore.ts'
+import { isValidMonthKey, latestAmount, loadBudget, saveBudget, upsertHistoryPoint } from './budgetStore.ts'
+import type { ProxmoxConfig, TautulliConfig } from './config.ts'
+import { loadProxmoxConfig, loadTautulliConfig, saveProxmoxConfig, saveTautulliConfig } from './config.ts'
+import { fetchFavicon } from './favicon.ts'
+import { proxmoxRequest } from './proxmoxClient.ts'
+import { fetchProxmoxSummary } from './proxmoxSummary.ts'
+import { tautulliRequest } from './tautulliClient.ts'
+import { fetchTautulliImage } from './tautulliImage.ts'
+import { fetchTautulliSummary } from './tautulliSummary.ts'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const PORT = Number(process.env.API_PORT ?? 3000)
+
+const app = express()
+app.use(express.json())
+
+function normalizeHost(host: string): string {
+  return host.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+}
+
+function configResponse(config: ProxmoxConfig | null) {
+  if (!config) return { configured: false as const }
+  return {
+    configured: true as const,
+    host: config.host,
+    port: config.port,
+    tokenId: config.tokenId,
+    verifySsl: config.verifySsl,
+  }
+}
+
+app.get('/api/proxmox/config', (_req, res) => {
+  res.json(configResponse(loadProxmoxConfig()))
+})
+
+app.put('/api/proxmox/config', (req, res) => {
+  const body = req.body as Partial<ProxmoxConfig> & { keepSecret?: boolean }
+  const existing = loadProxmoxConfig()
+
+  if (!body.host || !body.port || !body.tokenId) {
+    res.status(400).json({ error: 'Faltan campos obligatorios (host, port, tokenId).' })
+    return
+  }
+
+  const tokenSecret = body.tokenSecret?.trim() ? body.tokenSecret.trim() : (existing?.tokenSecret ?? '')
+  if (!tokenSecret) {
+    res.status(400).json({ error: 'Falta el secreto del API token.' })
+    return
+  }
+
+  const config: ProxmoxConfig = {
+    host: normalizeHost(body.host),
+    port: Number(body.port),
+    tokenId: body.tokenId.trim(),
+    tokenSecret,
+    verifySsl: Boolean(body.verifySsl),
+  }
+
+  saveProxmoxConfig(config)
+  res.json(configResponse(config))
+})
+
+app.post('/api/proxmox/test', async (req, res) => {
+  const body = req.body as Partial<ProxmoxConfig>
+  const existing = loadProxmoxConfig()
+  const tokenSecret = body.tokenSecret?.trim() ? body.tokenSecret.trim() : (existing?.tokenSecret ?? '')
+
+  if (!body.host || !body.port || !body.tokenId || !tokenSecret) {
+    res.status(400).json({ ok: false, error: 'Faltan campos obligatorios.' })
+    return
+  }
+
+  const config: ProxmoxConfig = {
+    host: normalizeHost(body.host),
+    port: Number(body.port),
+    tokenId: body.tokenId.trim(),
+    tokenSecret,
+    verifySsl: Boolean(body.verifySsl),
+  }
+
+  try {
+    await proxmoxRequest(config, '/version')
+    res.json({ ok: true })
+  } catch (err) {
+    res.json({ ok: false, error: err instanceof Error ? err.message : 'Error desconocido' })
+  }
+})
+
+app.get('/api/proxmox/summary', async (_req, res) => {
+  const config = loadProxmoxConfig()
+  if (!config) {
+    res.status(400).json({ error: 'not_configured' })
+    return
+  }
+
+  try {
+    const summary = await fetchProxmoxSummary(config)
+    res.json(summary)
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Error desconocido' })
+  }
+})
+
+function tautulliConfigResponse(config: TautulliConfig | null) {
+  if (!config) return { configured: false as const }
+  return { configured: true as const, url: config.url }
+}
+
+app.get('/api/tautulli/config', (_req, res) => {
+  res.json(tautulliConfigResponse(loadTautulliConfig()))
+})
+
+app.put('/api/tautulli/config', (req, res) => {
+  const body = req.body as Partial<TautulliConfig> & { keepSecret?: boolean }
+  const existing = loadTautulliConfig()
+
+  if (!body.url?.trim()) {
+    res.status(400).json({ error: 'Falta la URL de Tautulli.' })
+    return
+  }
+
+  const apiKey = body.apiKey?.trim() ? body.apiKey.trim() : (existing?.apiKey ?? '')
+  if (!apiKey) {
+    res.status(400).json({ error: 'Falta la API key de Tautulli.' })
+    return
+  }
+
+  const config: TautulliConfig = { url: body.url.trim().replace(/\/+$/, ''), apiKey }
+  saveTautulliConfig(config)
+  res.json(tautulliConfigResponse(config))
+})
+
+app.post('/api/tautulli/test', async (req, res) => {
+  const body = req.body as Partial<TautulliConfig>
+  const existing = loadTautulliConfig()
+  const apiKey = body.apiKey?.trim() ? body.apiKey.trim() : (existing?.apiKey ?? '')
+
+  if (!body.url?.trim() || !apiKey) {
+    res.json({ ok: false, error: 'Faltan campos obligatorios.' })
+    return
+  }
+
+  const config: TautulliConfig = { url: body.url.trim().replace(/\/+$/, ''), apiKey }
+
+  try {
+    await tautulliRequest(config, 'get_server_friendly_name')
+    res.json({ ok: true })
+  } catch (err) {
+    res.json({ ok: false, error: err instanceof Error ? err.message : 'Error desconocido' })
+  }
+})
+
+app.get('/api/tautulli/summary', async (req, res) => {
+  const config = loadTautulliConfig()
+  if (!config) {
+    res.status(400).json({ error: 'not_configured' })
+    return
+  }
+
+  const days = Number(req.query.days ?? 30) || 30
+
+  try {
+    const summary = await fetchTautulliSummary(config, days)
+    res.json(summary)
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Error desconocido' })
+  }
+})
+
+app.get('/api/tautulli/image', async (req, res) => {
+  const config = loadTautulliConfig()
+  const imgPath = typeof req.query.path === 'string' ? req.query.path : undefined
+  if (!config || !imgPath) {
+    res.status(404).end()
+    return
+  }
+
+  const image = await fetchTautulliImage(config, imgPath)
+  if (!image) {
+    res.status(404).end()
+    return
+  }
+
+  res.setHeader('Content-Type', image.contentType)
+  res.setHeader('Cache-Control', 'public, max-age=86400')
+  res.send(image.body)
+})
+
+app.get('/api/favicon', async (req, res) => {
+  const target = typeof req.query.url === 'string' ? req.query.url : undefined
+  if (!target) {
+    res.status(400).end()
+    return
+  }
+
+  const icon = await fetchFavicon(target)
+  if (!icon) {
+    res.status(404).end()
+    return
+  }
+
+  res.setHeader('Content-Type', icon.contentType)
+  res.setHeader('Cache-Control', 'public, max-age=86400')
+  res.send(icon.body)
+})
+
+app.get('/api/budget', (_req, res) => {
+  res.json(loadBudget())
+})
+
+app.post('/api/budget/balances', (req, res) => {
+  const body = req.body as {
+    type?: 'savings' | 'investments'
+    name?: string
+    amount?: number
+    invested?: number
+    owner?: 'personal' | 'joint'
+    month?: string
+  }
+  if (body.type !== 'savings' && body.type !== 'investments') {
+    res.status(400).json({ error: 'Tipo inválido.' })
+    return
+  }
+  if (!body.name?.trim() || typeof body.amount !== 'number' || Number.isNaN(body.amount)) {
+    res.status(400).json({ error: 'Faltan campos obligatorios (nombre, importe).' })
+    return
+  }
+
+  const month = isValidMonthKey(body.month) ? body.month : undefined
+  const data = loadBudget()
+  const item = {
+    id: crypto.randomUUID(),
+    name: body.name.trim(),
+    amount: body.amount,
+    invested: typeof body.invested === 'number' && !Number.isNaN(body.invested) ? body.invested : undefined,
+    owner: body.owner === 'joint' ? ('joint' as const) : body.owner === 'personal' ? ('personal' as const) : undefined,
+    history: upsertHistoryPoint([], body.amount, month),
+  }
+  data[body.type].push(item)
+  saveBudget(data)
+  res.json(item)
+})
+
+app.put('/api/budget/balances/:id', (req, res) => {
+  const { id } = req.params
+  const body = req.body as {
+    name?: string
+    amount?: number
+    invested?: number
+    owner?: 'personal' | 'joint'
+    month?: string
+  }
+  const data = loadBudget()
+  const month = isValidMonthKey(body.month) ? body.month : undefined
+
+  for (const key of ['savings', 'investments'] as const) {
+    const index = data[key].findIndex((item) => item.id === id)
+    if (index === -1) continue
+    const current = data[key][index]
+    const hasAmount = typeof body.amount === 'number' && !Number.isNaN(body.amount)
+    const nextHistory = hasAmount ? upsertHistoryPoint(current.history, body.amount as number, month) : current.history
+    data[key][index] = {
+      ...current,
+      name: body.name?.trim() || current.name,
+      amount: hasAmount ? latestAmount(nextHistory, current.amount) : current.amount,
+      invested: typeof body.invested === 'number' && !Number.isNaN(body.invested) ? body.invested : current.invested,
+      owner: body.owner === 'joint' || body.owner === 'personal' ? body.owner : current.owner,
+      history: nextHistory,
+    }
+    saveBudget(data)
+    res.json(data[key][index])
+    return
+  }
+
+  res.status(404).json({ error: 'No encontrado.' })
+})
+
+app.delete('/api/budget/balances/:id', (req, res) => {
+  const { id } = req.params
+  const data = loadBudget()
+  data.savings = data.savings.filter((item) => item.id !== id)
+  data.investments = data.investments.filter((item) => item.id !== id)
+  saveBudget(data)
+  res.status(204).end()
+})
+
+app.post('/api/budget/transactions', (req, res) => {
+  const body = req.body as Partial<BudgetTransaction>
+  if (
+    (body.type !== 'income' && body.type !== 'expense') ||
+    !body.date ||
+    !body.category?.trim() ||
+    typeof body.amount !== 'number' ||
+    Number.isNaN(body.amount)
+  ) {
+    res.status(400).json({ error: 'Faltan campos obligatorios (tipo, fecha, categoría, importe).' })
+    return
+  }
+
+  const data = loadBudget()
+  const item: BudgetTransaction = {
+    id: crypto.randomUUID(),
+    type: body.type,
+    date: body.date,
+    category: body.category.trim(),
+    description: body.description?.trim() || undefined,
+    amount: body.amount,
+  }
+  data.transactions.push(item)
+  saveBudget(data)
+  res.json(item)
+})
+
+app.put('/api/budget/transactions/:id', (req, res) => {
+  const { id } = req.params
+  const body = req.body as Partial<BudgetTransaction>
+  const data = loadBudget()
+  const index = data.transactions.findIndex((transaction) => transaction.id === id)
+  if (index === -1) {
+    res.status(404).json({ error: 'No encontrado.' })
+    return
+  }
+
+  const current = data.transactions[index]
+  data.transactions[index] = {
+    ...current,
+    type: body.type === 'income' || body.type === 'expense' ? body.type : current.type,
+    date: body.date || current.date,
+    category: body.category?.trim() || current.category,
+    description: body.description?.trim() || undefined,
+    amount: typeof body.amount === 'number' && !Number.isNaN(body.amount) ? body.amount : current.amount,
+  }
+  saveBudget(data)
+  res.json(data.transactions[index])
+})
+
+app.delete('/api/budget/transactions/:id', (req, res) => {
+  const { id } = req.params
+  const data = loadBudget()
+  data.transactions = data.transactions.filter((transaction) => transaction.id !== id)
+  saveBudget(data)
+  res.status(204).end()
+})
+
+app.put('/api/budget/monthly-income', (req, res) => {
+  const body = req.body as { month?: string; amount?: number }
+  if (!body.month || !/^\d{4}-\d{2}$/.test(body.month) || typeof body.amount !== 'number' || Number.isNaN(body.amount)) {
+    res.status(400).json({ error: 'Faltan campos obligatorios (mes, importe).' })
+    return
+  }
+
+  const data = loadBudget()
+  if (body.amount <= 0) {
+    delete data.monthlyIncomes[body.month]
+  } else {
+    data.monthlyIncomes[body.month] = body.amount
+  }
+  saveBudget(data)
+  res.json({ month: body.month, amount: data.monthlyIncomes[body.month] ?? 0 })
+})
+
+app.put('/api/budget/monthly-meal-card', (req, res) => {
+  const body = req.body as { month?: string; amount?: number }
+  if (!body.month || !/^\d{4}-\d{2}$/.test(body.month) || typeof body.amount !== 'number' || Number.isNaN(body.amount)) {
+    res.status(400).json({ error: 'Faltan campos obligatorios (mes, importe).' })
+    return
+  }
+
+  const data = loadBudget()
+  if (body.amount <= 0) {
+    delete data.monthlyMealCards[body.month]
+  } else {
+    data.monthlyMealCards[body.month] = body.amount
+  }
+  saveBudget(data)
+  res.json({ month: body.month, amount: data.monthlyMealCards[body.month] ?? 0 })
+})
+
+if (process.env.NODE_ENV === 'production') {
+  const distDir = path.join(__dirname, '../dist')
+  app.use(express.static(distDir))
+  app.get(/(.*)/, (_req, res) => {
+    res.sendFile(path.join(distDir, 'index.html'))
+  })
+}
+
+app.listen(PORT, () => {
+  console.log(`Panel backend escuchando en http://localhost:${PORT}`)
+})
