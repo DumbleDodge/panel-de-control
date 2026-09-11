@@ -5,6 +5,14 @@ export function getBudget(): Promise<BudgetData> {
   return fetch('/api/budget').then((res) => parseJson<BudgetData>(res))
 }
 
+export function importBudget(data: BudgetData): Promise<BudgetData> {
+  return fetch('/api/budget/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  }).then((res) => parseJson<BudgetData>(res))
+}
+
 export function addBalance(
   type: 'savings' | 'investments',
   name: string,

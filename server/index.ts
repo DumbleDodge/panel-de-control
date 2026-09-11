@@ -2,8 +2,8 @@ import crypto from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
-import type { BudgetTransaction } from './budgetStore.ts'
-import { isValidMonthKey, latestAmount, loadBudget, saveBudget, upsertHistoryPoint } from './budgetStore.ts'
+import type { BudgetData, BudgetTransaction } from './budgetStore.ts'
+import { isValidMonthKey, latestAmount, loadBudget, normalizeBalance, saveBudget, upsertHistoryPoint } from './budgetStore.ts'
 import type { ProxmoxConfig, TautulliConfig } from './config.ts'
 import { loadProxmoxConfig, loadTautulliConfig, saveProxmoxConfig, saveTautulliConfig } from './config.ts'
 import { fetchFavicon } from './favicon.ts'
@@ -211,6 +211,25 @@ app.get('/api/favicon', async (req, res) => {
 
 app.get('/api/budget', (_req, res) => {
   res.json(loadBudget())
+})
+
+app.post('/api/budget/import', (req, res) => {
+  const body = req.body as Partial<BudgetData>
+  if (!body || typeof body !== 'object') {
+    res.status(400).json({ error: 'JSON de importación no válido.' })
+    return
+  }
+
+  const data: BudgetData = {
+    savings: Array.isArray(body.savings) ? body.savings.map(normalizeBalance) : [],
+    investments: Array.isArray(body.investments) ? body.investments.map(normalizeBalance) : [],
+    transactions: Array.isArray(body.transactions) ? body.transactions : [],
+    monthlyIncomes: body.monthlyIncomes && typeof body.monthlyIncomes === 'object' ? body.monthlyIncomes : {},
+    monthlyMealCards: body.monthlyMealCards && typeof body.monthlyMealCards === 'object' ? body.monthlyMealCards : {},
+  }
+
+  saveBudget(data)
+  res.json(data)
 })
 
 app.post('/api/budget/balances', (req, res) => {

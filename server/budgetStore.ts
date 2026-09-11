@@ -56,7 +56,7 @@ interface LegacyBudgetData {
   monthlyMealCards?: Record<string, number>
 }
 
-function normalizeBalance(balance: Partial<BudgetBalance>): BudgetBalance {
+export function normalizeBalance(balance: Partial<BudgetBalance>): BudgetBalance {
   const amount = balance.amount ?? 0
   return {
     id: balance.id ?? '',

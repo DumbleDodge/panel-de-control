@@ -13,6 +13,7 @@ import { Button } from '@appica/ui-react/button'
 import { useMemo, useState } from 'react'
 import { groupServices } from '../lib/groupServices'
 import type { Service, ServiceGroup } from '../types'
+import { DataBackup } from './DataBackup'
 import { GroupsManager } from './GroupsManager'
 import { ProxmoxSettings } from './ProxmoxSettings'
 import { TautulliSettings } from './TautulliSettings'
@@ -72,6 +73,8 @@ export function SettingsView({
       <div>
         <h1 className="text-foreground-strong text-xl font-semibold">Ajustes</h1>
       </div>
+
+      <DataBackup />
 
       <ProxmoxSettings />
 
