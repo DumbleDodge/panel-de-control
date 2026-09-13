@@ -38,6 +38,11 @@ export function formatRelativeTime(unixSeconds: number): string {
   return `hace ${weeks} sem`
 }
 
+export function formatRelativeTimestamp(isoDate: string): string {
+  if (!isoDate) return '-'
+  return formatRelativeTime(Math.floor(new Date(isoDate).getTime() / 1000))
+}
+
 export function percent(used: number, total: number): number {
   if (!total) return 0
   return Math.round((used / total) * 100)

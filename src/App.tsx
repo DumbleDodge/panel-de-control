@@ -3,13 +3,20 @@ import { Button } from '@appica/ui-react/button'
 import { useEffect, useState } from 'react'
 import { BudgetView } from './components/BudgetView'
 import { HomeView } from './components/HomeView'
+import { NotesView } from './components/NotesView'
 import { Sidebar } from './components/Sidebar'
 import { SettingsView } from './components/SettingsView'
 import { TautulliView } from './components/TautulliView'
 import { Workspace } from './components/Workspace'
 import { useServices } from './lib/useServices'
 
-type View = { kind: 'home' } | { kind: 'budget' } | { kind: 'tautulli' } | { kind: 'service'; id: string } | { kind: 'settings' }
+type View =
+  | { kind: 'home' }
+  | { kind: 'budget' }
+  | { kind: 'tautulli' }
+  | { kind: 'notes' }
+  | { kind: 'service'; id: string }
+  | { kind: 'settings' }
 
 function App() {
   const {
@@ -46,6 +53,8 @@ function App() {
         onSelectBudget={() => setView({ kind: 'budget' })}
         isTautulliActive={view.kind === 'tautulli'}
         onSelectTautulli={() => setView({ kind: 'tautulli' })}
+        isNotesActive={view.kind === 'notes'}
+        onSelectNotes={() => setView({ kind: 'notes' })}
         isSettingsActive={view.kind === 'settings'}
         onSelectSettings={() => setView({ kind: 'settings' })}
         mobileOpen={mobileNavOpen}
@@ -66,6 +75,8 @@ function App() {
           {view.kind === 'budget' && <BudgetView />}
 
           {view.kind === 'tautulli' && <TautulliView onOpenSettings={() => setView({ kind: 'settings' })} />}
+
+          {view.kind === 'notes' && <NotesView />}
 
           {view.kind === 'settings' && (
             <SettingsView

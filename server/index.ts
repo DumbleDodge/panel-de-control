@@ -7,6 +7,8 @@ import { isValidMonthKey, latestAmount, loadBudget, normalizeBalance, saveBudget
 import type { ProxmoxConfig, TautulliConfig } from './config.ts'
 import { loadProxmoxConfig, loadTautulliConfig, saveProxmoxConfig, saveTautulliConfig } from './config.ts'
 import { fetchFavicon } from './favicon.ts'
+import type { Note, NoteCategory, Task } from './notesStore.ts'
+import { isValidCategory, loadNotesData, saveNotesData } from './notesStore.ts'
 import { proxmoxRequest } from './proxmoxClient.ts'
 import { fetchProxmoxSummary } from './proxmoxSummary.ts'
 import { tautulliRequest } from './tautulliClient.ts'
@@ -207,6 +209,123 @@ app.get('/api/favicon', async (req, res) => {
   res.setHeader('Content-Type', icon.contentType)
   res.setHeader('Cache-Control', 'public, max-age=86400')
   res.send(icon.body)
+})
+
+app.get('/api/notes', (_req, res) => {
+  res.json(loadNotesData())
+})
+
+app.post('/api/notes/notes', (req, res) => {
+  const body = req.body as { title?: string; body?: string; category?: NoteCategory }
+  if (!body.title?.trim()) {
+    res.status(400).json({ error: 'Falta el título de la nota.' })
+    return
+  }
+  if (!isValidCategory(body.category)) {
+    res.status(400).json({ error: 'Categoría inválida.' })
+    return
+  }
+
+  const data = loadNotesData()
+  const now = new Date().toISOString()
+  const note: Note = {
+    id: crypto.randomUUID(),
+    title: body.title.trim(),
+    body: body.body?.trim() ?? '',
+    category: body.category,
+    pinned: false,
+    createdAt: now,
+    updatedAt: now,
+  }
+  data.notes.unshift(note)
+  saveNotesData(data)
+  res.json(note)
+})
+
+app.put('/api/notes/notes/:id', (req, res) => {
+  const { id } = req.params
+  const body = req.body as { title?: string; body?: string; category?: NoteCategory; pinned?: boolean }
+  const data = loadNotesData()
+  const index = data.notes.findIndex((note) => note.id === id)
+  if (index === -1) {
+    res.status(404).json({ error: 'No encontrado.' })
+    return
+  }
+
+  const current = data.notes[index]
+  data.notes[index] = {
+    ...current,
+    title: body.title?.trim() || current.title,
+    body: typeof body.body === 'string' ? body.body.trim() : current.body,
+    category: isValidCategory(body.category) ? body.category : current.category,
+    pinned: typeof body.pinned === 'boolean' ? body.pinned : current.pinned,
+    updatedAt: new Date().toISOString(),
+  }
+  saveNotesData(data)
+  res.json(data.notes[index])
+})
+
+app.delete('/api/notes/notes/:id', (req, res) => {
+  const { id } = req.params
+  const data = loadNotesData()
+  data.notes = data.notes.filter((note) => note.id !== id)
+  saveNotesData(data)
+  res.status(204).end()
+})
+
+app.post('/api/notes/tasks', (req, res) => {
+  const body = req.body as { text?: string; category?: NoteCategory; dueDate?: string }
+  if (!body.text?.trim()) {
+    res.status(400).json({ error: 'Falta el texto de la tarea.' })
+    return
+  }
+  if (!isValidCategory(body.category)) {
+    res.status(400).json({ error: 'Categoría inválida.' })
+    return
+  }
+
+  const data = loadNotesData()
+  const task: Task = {
+    id: crypto.randomUUID(),
+    text: body.text.trim(),
+    done: false,
+    category: body.category,
+    dueDate: body.dueDate?.trim() || undefined,
+    createdAt: new Date().toISOString(),
+  }
+  data.tasks.push(task)
+  saveNotesData(data)
+  res.json(task)
+})
+
+app.put('/api/notes/tasks/:id', (req, res) => {
+  const { id } = req.params
+  const body = req.body as { text?: string; category?: NoteCategory; dueDate?: string | null; done?: boolean }
+  const data = loadNotesData()
+  const index = data.tasks.findIndex((task) => task.id === id)
+  if (index === -1) {
+    res.status(404).json({ error: 'No encontrado.' })
+    return
+  }
+
+  const current = data.tasks[index]
+  data.tasks[index] = {
+    ...current,
+    text: body.text?.trim() || current.text,
+    category: isValidCategory(body.category) ? body.category : current.category,
+    dueDate: body.dueDate === null ? undefined : (body.dueDate?.trim() ?? current.dueDate),
+    done: typeof body.done === 'boolean' ? body.done : current.done,
+  }
+  saveNotesData(data)
+  res.json(data.tasks[index])
+})
+
+app.delete('/api/notes/tasks/:id', (req, res) => {
+  const { id } = req.params
+  const data = loadNotesData()
+  data.tasks = data.tasks.filter((task) => task.id !== id)
+  saveNotesData(data)
+  res.status(204).end()
 })
 
 app.get('/api/budget', (_req, res) => {

@@ -1,4 +1,4 @@
-import { ChevronsLeft, ChevronsRight, DeviceTv, Gauge, Moon, Settings, Sun, Wallet } from '@appica/icons-react'
+import { ChevronsLeft, ChevronsRight, DeviceTv, Gauge, Moon, Notebook, Settings, Sun, Wallet } from '@appica/icons-react'
 import { Button } from '@appica/ui-react/button'
 import { Navigation, NavigationItem, NavigationLink, NavigationList } from '@appica/ui-react/navigation'
 import { ScrollArea } from '@appica/ui-react/scroll-area'
@@ -22,6 +22,8 @@ interface SidebarProps {
   onSelectBudget: () => void
   isTautulliActive: boolean
   onSelectTautulli: () => void
+  isNotesActive: boolean
+  onSelectNotes: () => void
   isSettingsActive: boolean
   onSelectSettings: () => void
   mobileOpen: boolean
@@ -39,6 +41,8 @@ export function Sidebar({
   onSelectBudget,
   isTautulliActive,
   onSelectTautulli,
+  isNotesActive,
+  onSelectNotes,
   isSettingsActive,
   onSelectSettings,
   mobileOpen,
@@ -92,7 +96,17 @@ export function Sidebar({
               aria-label="Principal"
               orientation="vertical"
               variant="pill"
-              activeLink={isHomeActive ? 'home' : isBudgetActive ? 'budget' : isTautulliActive ? 'tautulli' : undefined}
+              activeLink={
+                isHomeActive
+                  ? 'home'
+                  : isBudgetActive
+                    ? 'budget'
+                    : isTautulliActive
+                      ? 'tautulli'
+                      : isNotesActive
+                        ? 'notes'
+                        : undefined
+              }
             >
               <NavigationList>
                 <NavigationItem>
@@ -126,6 +140,17 @@ export function Sidebar({
                   >
                     <DeviceTv data-icon={collapsedUi ? undefined : 'start'} />
                     {!collapsedUi && 'Plex'}
+                  </NavigationLink>
+                </NavigationItem>
+                <NavigationItem>
+                  <NavigationLink
+                    value="notes"
+                    className={collapsedUi ? 'w-full justify-center' : 'w-full'}
+                    aria-label={collapsedUi ? 'Notas' : undefined}
+                    render={<button type="button" onClick={() => navigate(onSelectNotes)} />}
+                  >
+                    <Notebook data-icon={collapsedUi ? undefined : 'start'} />
+                    {!collapsedUi && 'Notas'}
                   </NavigationLink>
                 </NavigationItem>
               </NavigationList>
