@@ -1,4 +1,4 @@
-import { ChevronsLeft, ChevronsRight, DeviceTv, Gauge, Moon, Notebook, Settings, Sun, Wallet } from '@appica/icons-react'
+import { ChevronsLeft, ChevronsRight, DeviceTv, Gauge, Moon, Notebook, Settings, Sun, Terminal, Wallet } from '@appica/icons-react'
 import { Button } from '@appica/ui-react/button'
 import { Navigation, NavigationItem, NavigationLink, NavigationList } from '@appica/ui-react/navigation'
 import { ScrollArea } from '@appica/ui-react/scroll-area'
@@ -24,6 +24,8 @@ interface SidebarProps {
   onSelectTautulli: () => void
   isNotesActive: boolean
   onSelectNotes: () => void
+  isScriptsActive: boolean
+  onSelectScripts: () => void
   isSettingsActive: boolean
   onSelectSettings: () => void
   mobileOpen: boolean
@@ -43,6 +45,8 @@ export function Sidebar({
   onSelectTautulli,
   isNotesActive,
   onSelectNotes,
+  isScriptsActive,
+  onSelectScripts,
   isSettingsActive,
   onSelectSettings,
   mobileOpen,
@@ -105,7 +109,9 @@ export function Sidebar({
                       ? 'tautulli'
                       : isNotesActive
                         ? 'notes'
-                        : undefined
+                        : isScriptsActive
+                          ? 'scripts'
+                          : undefined
               }
             >
               <NavigationList>
@@ -151,6 +157,17 @@ export function Sidebar({
                   >
                     <Notebook data-icon={collapsedUi ? undefined : 'start'} />
                     {!collapsedUi && 'Notas'}
+                  </NavigationLink>
+                </NavigationItem>
+                <NavigationItem>
+                  <NavigationLink
+                    value="scripts"
+                    className={collapsedUi ? 'w-full justify-center' : 'w-full'}
+                    aria-label={collapsedUi ? 'Scripts' : undefined}
+                    render={<button type="button" onClick={() => navigate(onSelectScripts)} />}
+                  >
+                    <Terminal data-icon={collapsedUi ? undefined : 'start'} />
+                    {!collapsedUi && 'Scripts'}
                   </NavigationLink>
                 </NavigationItem>
               </NavigationList>

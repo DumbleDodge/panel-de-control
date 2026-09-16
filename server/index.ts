@@ -11,6 +11,10 @@ import type { Note, NoteCategory, Task } from './notesStore.ts'
 import { isValidCategory, loadNotesData, saveNotesData } from './notesStore.ts'
 import { proxmoxRequest } from './proxmoxClient.ts'
 import { fetchProxmoxSummary } from './proxmoxSummary.ts'
+import { startScheduler } from './scheduler.ts'
+import { runScript } from './scriptRunner.ts'
+import type { Destination, ScriptConfig, ScriptDefinition } from './scriptsStore.ts'
+import { loadScriptsData, redactScript, saveScriptsData } from './scriptsStore.ts'
 import { tautulliRequest } from './tautulliClient.ts'
 import { fetchTautulliImage } from './tautulliImage.ts'
 import { fetchTautulliSummary } from './tautulliSummary.ts'
@@ -328,6 +332,170 @@ app.delete('/api/notes/tasks/:id', (req, res) => {
   res.status(204).end()
 })
 
+function findScript(id: string) {
+  const data = loadScriptsData()
+  const index = data.scripts.findIndex((script) => script.id === id)
+  return { data, index }
+}
+
+app.get('/api/scripts', (_req, res) => {
+  const data = loadScriptsData()
+  res.json({ scripts: data.scripts.map(redactScript) })
+})
+
+app.post('/api/scripts', (req, res) => {
+  const body = req.body as {
+    name?: string
+    schedule?: { type?: string; time?: string }
+    destination?: { type?: string; botToken?: string; chatId?: string }
+    config?: {
+      type?: string
+      credentials?: { appToken?: string; appSecret?: string; accessToken?: string; accessTokenSecret?: string }
+      products?: { name?: string; productId?: string }[]
+    }
+  }
+
+  if (!body.name?.trim()) {
+    res.status(400).json({ error: 'Falta el nombre del script.' })
+    return
+  }
+  if (body.schedule?.type !== 'daily' || !/^\d{2}:\d{2}$/.test(body.schedule.time ?? '')) {
+    res.status(400).json({ error: 'Falta la hora de ejecución diaria (HH:MM).' })
+    return
+  }
+  if (body.destination?.type !== 'telegram' || !body.destination.botToken?.trim() || !body.destination.chatId?.trim()) {
+    res.status(400).json({ error: 'Faltan el token del bot y el chat ID de Telegram.' })
+    return
+  }
+  if (
+    body.config?.type !== 'cardmarket-price-check' ||
+    !body.config.credentials?.appToken?.trim() ||
+    !body.config.credentials.appSecret?.trim() ||
+    !body.config.credentials.accessToken?.trim() ||
+    !body.config.credentials.accessTokenSecret?.trim()
+  ) {
+    res.status(400).json({ error: 'Faltan las credenciales de la API de Cardmarket.' })
+    return
+  }
+  const products = (body.config.products ?? []).filter((product) => product.name?.trim() && product.productId?.trim())
+  if (products.length === 0) {
+    res.status(400).json({ error: 'Añade al menos un producto de Cardmarket.' })
+    return
+  }
+
+  const destination: Destination = {
+    type: 'telegram',
+    botToken: body.destination.botToken.trim(),
+    chatId: body.destination.chatId.trim(),
+  }
+  const config: ScriptConfig = {
+    type: 'cardmarket-price-check',
+    credentials: {
+      appToken: body.config.credentials.appToken.trim(),
+      appSecret: body.config.credentials.appSecret.trim(),
+      accessToken: body.config.credentials.accessToken.trim(),
+      accessTokenSecret: body.config.credentials.accessTokenSecret.trim(),
+    },
+    products: products.map((product) => ({
+      id: crypto.randomUUID(),
+      name: product.name!.trim(),
+      productId: product.productId!.trim(),
+    })),
+  }
+
+  const script: ScriptDefinition = {
+    id: crypto.randomUUID(),
+    name: body.name.trim(),
+    enabled: true,
+    schedule: { type: 'daily', time: body.schedule.time! },
+    destination,
+    config,
+    createdAt: new Date().toISOString(),
+  }
+
+  const data = loadScriptsData()
+  data.scripts.push(script)
+  saveScriptsData(data)
+  res.json(redactScript(script))
+})
+
+app.put('/api/scripts/:id', (req, res) => {
+  const { id } = req.params
+  const { data, index } = findScript(id)
+  if (index === -1) {
+    res.status(404).json({ error: 'No encontrado.' })
+    return
+  }
+  const current = data.scripts[index]
+
+  const body = req.body as {
+    name?: string
+    enabled?: boolean
+    schedule?: { type?: string; time?: string }
+    destination?: { botToken?: string; chatId?: string }
+    config?: {
+      credentials?: { appToken?: string; appSecret?: string; accessToken?: string; accessTokenSecret?: string }
+      products?: { name?: string; productId?: string }[]
+    }
+  }
+
+  const products = body.config?.products
+    ?.filter((product) => product.name?.trim() && product.productId?.trim())
+    .map((product) => ({ id: crypto.randomUUID(), name: product.name!.trim(), productId: product.productId!.trim() }))
+
+  data.scripts[index] = {
+    ...current,
+    name: body.name?.trim() || current.name,
+    enabled: typeof body.enabled === 'boolean' ? body.enabled : current.enabled,
+    schedule:
+      body.schedule?.type === 'daily' && /^\d{2}:\d{2}$/.test(body.schedule.time ?? '')
+        ? { type: 'daily', time: body.schedule.time! }
+        : current.schedule,
+    destination: {
+      ...current.destination,
+      botToken: body.destination?.botToken?.trim() || current.destination.botToken,
+      chatId: body.destination?.chatId?.trim() || current.destination.chatId,
+    },
+    config: {
+      ...current.config,
+      credentials: {
+        appToken: body.config?.credentials?.appToken?.trim() || current.config.credentials.appToken,
+        appSecret: body.config?.credentials?.appSecret?.trim() || current.config.credentials.appSecret,
+        accessToken: body.config?.credentials?.accessToken?.trim() || current.config.credentials.accessToken,
+        accessTokenSecret: body.config?.credentials?.accessTokenSecret?.trim() || current.config.credentials.accessTokenSecret,
+      },
+      products: products && products.length > 0 ? products : current.config.products,
+    },
+  }
+
+  saveScriptsData(data)
+  res.json(redactScript(data.scripts[index]))
+})
+
+app.delete('/api/scripts/:id', (req, res) => {
+  const { id } = req.params
+  const data = loadScriptsData()
+  data.scripts = data.scripts.filter((script) => script.id !== id)
+  saveScriptsData(data)
+  res.status(204).end()
+})
+
+app.post('/api/scripts/:id/run', async (req, res) => {
+  const { id } = req.params
+  const { data, index } = findScript(id)
+  if (index === -1) {
+    res.status(404).json({ error: 'No encontrado.' })
+    return
+  }
+
+  const result = await runScript(data.scripts[index])
+  data.scripts[index].lastRunAt = new Date().toISOString()
+  data.scripts[index].lastRunStatus = result.status
+  data.scripts[index].lastRunMessage = result.message
+  saveScriptsData(data)
+  res.json({ ok: result.status === 'ok', message: result.message })
+})
+
 app.get('/api/budget', (_req, res) => {
   res.json(loadBudget())
 })
@@ -529,4 +697,5 @@ if (process.env.NODE_ENV === 'production') {
 
 app.listen(PORT, () => {
   console.log(`Panel backend escuchando en http://localhost:${PORT}`)
+  startScheduler()
 })

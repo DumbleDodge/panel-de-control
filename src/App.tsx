@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { BudgetView } from './components/BudgetView'
 import { HomeView } from './components/HomeView'
 import { NotesView } from './components/NotesView'
+import { ScriptsView } from './components/ScriptsView'
 import { Sidebar } from './components/Sidebar'
 import { SettingsView } from './components/SettingsView'
 import { TautulliView } from './components/TautulliView'
@@ -15,6 +16,7 @@ type View =
   | { kind: 'budget' }
   | { kind: 'tautulli' }
   | { kind: 'notes' }
+  | { kind: 'scripts' }
   | { kind: 'service'; id: string }
   | { kind: 'settings' }
 
@@ -55,6 +57,8 @@ function App() {
         onSelectTautulli={() => setView({ kind: 'tautulli' })}
         isNotesActive={view.kind === 'notes'}
         onSelectNotes={() => setView({ kind: 'notes' })}
+        isScriptsActive={view.kind === 'scripts'}
+        onSelectScripts={() => setView({ kind: 'scripts' })}
         isSettingsActive={view.kind === 'settings'}
         onSelectSettings={() => setView({ kind: 'settings' })}
         mobileOpen={mobileNavOpen}
@@ -77,6 +81,8 @@ function App() {
           {view.kind === 'tautulli' && <TautulliView onOpenSettings={() => setView({ kind: 'settings' })} />}
 
           {view.kind === 'notes' && <NotesView />}
+
+          {view.kind === 'scripts' && <ScriptsView />}
 
           {view.kind === 'settings' && (
             <SettingsView
