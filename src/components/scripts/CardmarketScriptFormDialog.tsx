@@ -23,13 +23,21 @@ import type {
 } from '../../types/scripts'
 
 const GAME_OPTIONS = [
-  { value: 'all', label: 'Todos los juegos' },
   { value: 'magic', label: 'Magic' },
   { value: 'pokemon', label: 'Pokémon' },
-  { value: 'one-piece', label: 'One Piece' },
   { value: 'yugioh', label: 'Yu-Gi-Oh!' },
+  { value: 'one-piece', label: 'One Piece' },
   { value: 'lorcana', label: 'Lorcana' },
+  { value: 'digimon', label: 'Digimon' },
+  { value: 'flesh-and-blood', label: 'Flesh and Blood' },
+  { value: 'dragon-ball-super', label: 'Dragon Ball Super' },
+  { value: 'star-wars-unlimited', label: 'Star Wars Unlimited' },
+  { value: 'weiss-schwarz', label: 'Weiß Schwarz' },
+  { value: 'vanguard', label: 'Cardfight!! Vanguard' },
+  { value: 'final-fantasy', label: 'Final Fantasy' },
 ]
+
+const gameLabel = (value: string) => GAME_OPTIONS.find((option) => option.value === value)?.label ?? value
 
 interface CardmarketScriptFormDialogProps {
   open: boolean
@@ -39,7 +47,7 @@ interface CardmarketScriptFormDialogProps {
   onUpdate: (id: string, input: UpdateScriptInput) => void
 }
 
-const EMPTY_PRODUCT: CardmarketProductInput = { name: '', productId: '' }
+const EMPTY_PRODUCT: CardmarketProductInput = { name: '', productId: '', game: 'magic' }
 
 export function CardmarketScriptFormDialog({
   open,
@@ -52,11 +60,10 @@ export function CardmarketScriptFormDialog({
   const [time, setTime] = useState('09:00')
   const [botToken, setBotToken] = useState('')
   const [chatId, setChatId] = useState('')
-  const [apiKey, setApiKey] = useState('')
   const [products, setProducts] = useState<CardmarketProductInput[]>([{ ...EMPTY_PRODUCT }])
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [searchGame, setSearchGame] = useState('all')
+  const [searchGame, setSearchGame] = useState('magic')
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
   const [searchResults, setSearchResults] = useState<CardmarketSearchResult[] | null>(null)
@@ -67,10 +74,9 @@ export function CardmarketScriptFormDialog({
     setTime(initialValue?.schedule.time ?? '09:00')
     setChatId(initialValue?.destination.chatId ?? '')
     setBotToken('')
-    setApiKey('')
     setProducts(
       initialValue && initialValue.config.products.length > 0
-        ? initialValue.config.products.map((product) => ({ name: product.name, productId: product.productId }))
+        ? initialValue.config.products.map((product) => ({ name: product.name, productId: product.productId, game: product.game }))
         : [{ ...EMPTY_PRODUCT }],
     )
     setSearchQuery('')
@@ -79,15 +85,13 @@ export function CardmarketScriptFormDialog({
   }, [open, initialValue])
 
   const hasBotToken = initialValue?.destination.hasBotToken ?? false
-  const hasCredentials = initialValue?.config.hasCredentials ?? false
 
-  const validProducts = products.filter((product) => product.name.trim() && product.productId.trim())
+  const validProducts = products.filter((product) => product.name.trim() && product.productId.trim() && product.game)
   const isValid =
     name.trim().length > 0 &&
     /^\d{2}:\d{2}$/.test(time) &&
     chatId.trim().length > 0 &&
     (botToken.trim().length > 0 || hasBotToken) &&
-    (apiKey.trim().length > 0 || hasCredentials) &&
     validProducts.length > 0
 
   const updateProduct = (index: number, patch: Partial<CardmarketProductInput>) => {
@@ -100,19 +104,10 @@ export function CardmarketScriptFormDialog({
 
   const handleSearch = async () => {
     if (!searchQuery.trim()) return
-    if (!apiKey.trim() && !hasCredentials) {
-      setSearchError('Escribe primero la API key de arriba (hace falta para buscar).')
-      return
-    }
     setSearching(true)
     setSearchError(null)
     try {
-      const { results } = await searchCardmarketProducts({
-        query: searchQuery.trim(),
-        game: searchGame === 'all' ? undefined : searchGame,
-        apiKey: apiKey.trim() || undefined,
-        scriptId: apiKey.trim() ? undefined : initialValue?.id,
-      })
+      const { results } = await searchCardmarketProducts({ query: searchQuery.trim(), game: searchGame })
       setSearchResults(results)
     } catch (err) {
       setSearchError(err instanceof Error ? err.message : 'Error desconocido')
@@ -123,7 +118,7 @@ export function CardmarketScriptFormDialog({
   }
 
   const addProductFromResult = (result: CardmarketSearchResult) => {
-    const entry: CardmarketProductInput = { name: result.name, productId: result.id }
+    const entry: CardmarketProductInput = { name: result.name, productId: result.id, game: searchGame }
     setProducts((prev) => {
       const emptyIndex = prev.findIndex((product) => !product.name.trim() && !product.productId.trim())
       if (emptyIndex !== -1) return prev.map((product, i) => (i === emptyIndex ? entry : product))
@@ -141,10 +136,7 @@ export function CardmarketScriptFormDialog({
         name: name.trim(),
         schedule: { type: 'daily', time },
         destination: { botToken: botToken.trim() || undefined, chatId: chatId.trim() },
-        config: {
-          credentials: { apiKey: apiKey.trim() || undefined },
-          products: validProducts,
-        },
+        config: { products: validProducts },
       }
       onUpdate(initialValue.id, patch)
     } else {
@@ -152,11 +144,7 @@ export function CardmarketScriptFormDialog({
         name: name.trim(),
         schedule: { type: 'daily', time },
         destination: { type: 'telegram', botToken: botToken.trim(), chatId: chatId.trim() },
-        config: {
-          type: 'cardmarket-price-check',
-          credentials: { apiKey: apiKey.trim() },
-          products: validProducts,
-        },
+        config: { type: 'cardmarket-price-check', products: validProducts },
       }
       onCreate(input)
     }
@@ -198,20 +186,6 @@ export function CardmarketScriptFormDialog({
             </Field>
           </div>
 
-          <div className="border-border flex flex-col gap-3 rounded-lg border p-3">
-            <p className="text-foreground-strong text-sm font-semibold">Fuente: cardmarketapi.com</p>
-            <Field className="w-full">
-              <FieldLabel>API key</FieldLabel>
-              <Input
-                type="password"
-                placeholder={hasCredentials ? '••••••••  (guardada, déjala en blanco para no cambiarla)' : 'tu API key'}
-                value={apiKey}
-                onChange={(event) => setApiKey(event.target.value)}
-              />
-              <FieldDescription>La consigues gratis en el dashboard de cardmarketapi.com.</FieldDescription>
-            </Field>
-          </div>
-
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <p className="text-foreground-strong text-sm font-semibold">Productos a vigilar</p>
@@ -220,6 +194,9 @@ export function CardmarketScriptFormDialog({
                 Añadir producto
               </Button>
             </div>
+            <p className="text-foreground-muted text-xs">
+              Precios oficiales del Price Guide diario de Cardmarket — sin API key, sin límites.
+            </p>
 
             <div className="bg-background-muted/40 flex flex-col gap-2 rounded-md p-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -231,10 +208,8 @@ export function CardmarketScriptFormDialog({
                   className="min-w-[160px] flex-1"
                 />
                 <Select value={searchGame} onValueChange={(value) => setSearchGame(value as string)}>
-                  <SelectTrigger className="w-40">
-                    <SelectValue>
-                      {(value: string) => GAME_OPTIONS.find((option) => option.value === value)?.label ?? 'Todos los juegos'}
-                    </SelectValue>
+                  <SelectTrigger className="w-44">
+                    <SelectValue>{(value: string) => gameLabel(value)}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {GAME_OPTIONS.map((option) => (
@@ -271,7 +246,7 @@ export function CardmarketScriptFormDialog({
                         >
                           <span className="text-foreground-strong text-sm font-medium">{result.name}</span>
                           <span className="text-foreground-muted text-xs">
-                            {[result.expansion, result.code, `id ${result.id}`].filter(Boolean).join(' · ')}
+                            {[result.category, `id ${result.id}`].filter(Boolean).join(' · ')}
                           </span>
                         </button>
                       </li>
@@ -289,11 +264,23 @@ export function CardmarketScriptFormDialog({
                   onChange={(event) => updateProduct(index, { name: event.target.value })}
                   className="flex-1"
                 />
+                <Select value={product.game} onValueChange={(value) => updateProduct(index, { game: value as string })}>
+                  <SelectTrigger className="w-32">
+                    <SelectValue>{(value: string) => gameLabel(value)}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {GAME_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Input
-                  placeholder="ID producto Cardmarket"
+                  placeholder="ID producto"
                   value={product.productId}
                   onChange={(event) => updateProduct(index, { productId: event.target.value })}
-                  className="w-40"
+                  className="w-28"
                 />
                 <Button
                   variant="ghost"
@@ -307,7 +294,8 @@ export function CardmarketScriptFormDialog({
               </div>
             ))}
             <p className="text-foreground-muted mt-1.5 text-sm">
-              El ID de producto es el número que aparece en la URL de Cardmarket, en el parámetro ?idProduct= (o al final de la URL).
+              Usa el buscador de arriba, o escribe el ID manualmente (el número que aparece en la URL de Cardmarket, en
+              ?idProduct= o al final de la URL).
             </p>
           </div>
         </DialogBody>

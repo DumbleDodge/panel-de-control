@@ -4,6 +4,7 @@ export interface CardmarketProductSummary {
   id: string
   name: string
   productId: string
+  game: string
 }
 
 export interface ScriptSummary {
@@ -15,7 +16,6 @@ export interface ScriptSummary {
   config: {
     type: 'cardmarket-price-check'
     products: CardmarketProductSummary[]
-    hasCredentials: boolean
   }
   lastRunAt?: string
   lastRunStatus?: ScriptRunStatus
@@ -26,18 +26,13 @@ export interface ScriptSummary {
 export interface CardmarketProductInput {
   name: string
   productId: string
+  game: string
 }
 
 export interface CardmarketSearchResult {
   id: string
   name: string
-  game: string
-  code?: string
-  expansion?: string
-}
-
-export interface CardmarketCredentialsInput {
-  apiKey: string
+  category: string
 }
 
 export interface CreateScriptInput {
@@ -46,7 +41,6 @@ export interface CreateScriptInput {
   destination: { type: 'telegram'; botToken: string; chatId: string }
   config: {
     type: 'cardmarket-price-check'
-    credentials: CardmarketCredentialsInput
     products: CardmarketProductInput[]
   }
 }
@@ -57,7 +51,6 @@ export interface UpdateScriptInput {
   schedule?: { type: 'daily'; time: string }
   destination?: { botToken?: string; chatId?: string }
   config?: {
-    credentials?: Partial<CardmarketCredentialsInput>
     products?: CardmarketProductInput[]
   }
 }

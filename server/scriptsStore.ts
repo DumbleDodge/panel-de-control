@@ -19,19 +19,15 @@ export interface TelegramDestination {
 
 export type Destination = TelegramDestination
 
-export interface CardmarketCredentials {
-  apiKey: string
-}
-
 export interface CardmarketProduct {
   id: string
   name: string
   productId: string
+  game: string
 }
 
 export interface CardmarketPriceCheckConfig {
   type: 'cardmarket-price-check'
-  credentials: CardmarketCredentials
   products: CardmarketProduct[]
 }
 
@@ -86,7 +82,6 @@ export function redactScript(script: ScriptDefinition): unknown {
     config: {
       type: script.config.type,
       products: script.config.products,
-      hasCredentials: Boolean(script.config.credentials.apiKey),
     },
     lastRunAt: script.lastRunAt,
     lastRunStatus: script.lastRunStatus,

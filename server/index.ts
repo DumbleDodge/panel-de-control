@@ -9,7 +9,7 @@ import { loadProxmoxConfig, loadTautulliConfig, saveProxmoxConfig, saveTautulliC
 import { fetchFavicon } from './favicon.ts'
 import type { Note, NoteCategory, Task } from './notesStore.ts'
 import { isValidCategory, loadNotesData, saveNotesData } from './notesStore.ts'
-import { searchProducts } from './cardmarketClient.ts'
+import { GAME_IDS, searchCatalogProducts } from './cardmarketCatalog.ts'
 import { proxmoxRequest } from './proxmoxClient.ts'
 import { fetchProxmoxSummary } from './proxmoxSummary.ts'
 import { startScheduler } from './scheduler.ts'
@@ -340,25 +340,18 @@ function findScript(id: string) {
 }
 
 app.post('/api/cardmarket/search', async (req, res) => {
-  const body = req.body as { apiKey?: string; scriptId?: string; query?: string; game?: string }
+  const body = req.body as { query?: string; game?: string }
   if (!body.query?.trim()) {
     res.status(400).json({ error: 'Falta el texto de búsqueda.' })
     return
   }
-
-  let apiKey = body.apiKey?.trim()
-  if (!apiKey && body.scriptId) {
-    const data = loadScriptsData()
-    const script = data.scripts.find((item) => item.id === body.scriptId)
-    apiKey = script?.config.credentials.apiKey
-  }
-  if (!apiKey) {
-    res.status(400).json({ error: 'Falta la API key de cardmarketapi.com.' })
+  if (!body.game || !GAME_IDS[body.game]) {
+    res.status(400).json({ error: 'Elige un juego para buscar.' })
     return
   }
 
   try {
-    const results = await searchProducts(apiKey, body.query.trim(), body.game?.trim() || undefined)
+    const results = await searchCatalogProducts(body.game, body.query.trim())
     res.json({ results })
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'Error desconocido' })
@@ -377,8 +370,7 @@ app.post('/api/scripts', (req, res) => {
     destination?: { type?: string; botToken?: string; chatId?: string }
     config?: {
       type?: string
-      credentials?: { apiKey?: string }
-      products?: { name?: string; productId?: string }[]
+      products?: { name?: string; productId?: string; game?: string }[]
     }
   }
 
@@ -394,11 +386,13 @@ app.post('/api/scripts', (req, res) => {
     res.status(400).json({ error: 'Faltan el token del bot y el chat ID de Telegram.' })
     return
   }
-  if (body.config?.type !== 'cardmarket-price-check' || !body.config.credentials?.apiKey?.trim()) {
-    res.status(400).json({ error: 'Falta la API key de cardmarketapi.com.' })
+  if (body.config?.type !== 'cardmarket-price-check') {
+    res.status(400).json({ error: 'Tipo de script inválido.' })
     return
   }
-  const products = (body.config.products ?? []).filter((product) => product.name?.trim() && product.productId?.trim())
+  const products = (body.config.products ?? []).filter(
+    (product) => product.name?.trim() && product.productId?.trim() && product.game && GAME_IDS[product.game],
+  )
   if (products.length === 0) {
     res.status(400).json({ error: 'Añade al menos un producto de Cardmarket.' })
     return
@@ -411,11 +405,11 @@ app.post('/api/scripts', (req, res) => {
   }
   const config: ScriptConfig = {
     type: 'cardmarket-price-check',
-    credentials: { apiKey: body.config.credentials.apiKey.trim() },
     products: products.map((product) => ({
       id: crypto.randomUUID(),
       name: product.name!.trim(),
       productId: product.productId!.trim(),
+      game: product.game!,
     })),
   }
 
@@ -450,14 +444,18 @@ app.put('/api/scripts/:id', (req, res) => {
     schedule?: { type?: string; time?: string }
     destination?: { botToken?: string; chatId?: string }
     config?: {
-      credentials?: { apiKey?: string }
-      products?: { name?: string; productId?: string }[]
+      products?: { name?: string; productId?: string; game?: string }[]
     }
   }
 
   const products = body.config?.products
-    ?.filter((product) => product.name?.trim() && product.productId?.trim())
-    .map((product) => ({ id: crypto.randomUUID(), name: product.name!.trim(), productId: product.productId!.trim() }))
+    ?.filter((product) => product.name?.trim() && product.productId?.trim() && product.game && GAME_IDS[product.game])
+    .map((product) => ({
+      id: crypto.randomUUID(),
+      name: product.name!.trim(),
+      productId: product.productId!.trim(),
+      game: product.game!,
+    }))
 
   data.scripts[index] = {
     ...current,
@@ -474,9 +472,6 @@ app.put('/api/scripts/:id', (req, res) => {
     },
     config: {
       ...current.config,
-      credentials: {
-        apiKey: body.config?.credentials?.apiKey?.trim() || current.config.credentials.apiKey,
-      },
       products: products && products.length > 0 ? products : current.config.products,
     },
   }

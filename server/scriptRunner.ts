@@ -1,4 +1,4 @@
-import { fetchProductPriceGuide } from './cardmarketClient.ts'
+import { getPriceGuideEntry } from './cardmarketCatalog.ts'
 import type { RunStatus, ScriptDefinition } from './scriptsStore.ts'
 import { sendTelegramMessage } from './telegramClient.ts'
 
@@ -17,7 +17,7 @@ async function runCardmarketPriceCheck(script: ScriptDefinition): Promise<RunRes
     return { status: 'error', message: 'Tipo de script no soportado.' }
   }
 
-  const { credentials, products } = script.config
+  const { products } = script.config
   if (products.length === 0) {
     return { status: 'error', message: 'No hay productos configurados.' }
   }
@@ -27,10 +27,15 @@ async function runCardmarketPriceCheck(script: ScriptDefinition): Promise<RunRes
 
   for (const product of products) {
     try {
-      const guide = await fetchProductPriceGuide(credentials.apiKey, product.productId)
+      const entry = await getPriceGuideEntry(product.game, product.productId)
+      if (!entry) {
+        errors.push(`${product.name}: no hay datos de precio para este producto en el Price Guide de Cardmarket.`)
+        continue
+      }
       lines.push(`<b>${product.name}</b>`)
-      lines.push(`Más barato: ${formatEuro(guide.low)}`)
-      lines.push(`Trend: ${formatEuro(guide.trend)}`)
+      lines.push(`Más barato: ${formatEuro(entry.low)}`)
+      lines.push(`Trend: ${formatEuro(entry.trend)}`)
+      if (entry.avg7 !== null) lines.push(`Media 7 días: ${formatEuro(entry.avg7)}`)
       lines.push('')
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error desconocido'

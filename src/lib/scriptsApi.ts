@@ -29,12 +29,7 @@ export function runScriptNow(id: string): Promise<{ ok: boolean; message: string
   return fetch(`/api/scripts/${id}/run`, { method: 'POST' }).then((res) => parseJson<{ ok: boolean; message: string }>(res))
 }
 
-export function searchCardmarketProducts(input: {
-  query: string
-  game?: string
-  apiKey?: string
-  scriptId?: string
-}): Promise<{ results: CardmarketSearchResult[] }> {
+export function searchCardmarketProducts(input: { query: string; game: string }): Promise<{ results: CardmarketSearchResult[] }> {
   return fetch('/api/cardmarket/search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
