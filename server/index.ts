@@ -410,6 +410,7 @@ app.post('/api/scripts', (req, res) => {
       name: product.name!.trim(),
       productId: product.productId!.trim(),
       game: product.game!,
+      history: [],
     })),
   }
 
@@ -450,12 +451,18 @@ app.put('/api/scripts/:id', (req, res) => {
 
   const products = body.config?.products
     ?.filter((product) => product.name?.trim() && product.productId?.trim() && product.game && GAME_IDS[product.game])
-    .map((product) => ({
-      id: crypto.randomUUID(),
-      name: product.name!.trim(),
-      productId: product.productId!.trim(),
-      game: product.game!,
-    }))
+    .map((product) => {
+      const productId = product.productId!.trim()
+      const game = product.game!
+      const existing = current.config.products.find((item) => item.productId === productId && item.game === game)
+      return {
+        id: existing?.id ?? crypto.randomUUID(),
+        name: product.name!.trim(),
+        productId,
+        game,
+        history: existing?.history ?? [],
+      }
+    })
 
   data.scripts[index] = {
     ...current,

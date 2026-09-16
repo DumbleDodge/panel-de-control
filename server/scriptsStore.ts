@@ -19,11 +19,18 @@ export interface TelegramDestination {
 
 export type Destination = TelegramDestination
 
+export interface CardmarketPriceHistoryPoint {
+  date: string
+  low: number | null
+  trend: number | null
+}
+
 export interface CardmarketProduct {
   id: string
   name: string
   productId: string
   game: string
+  history?: CardmarketPriceHistoryPoint[]
 }
 
 export interface CardmarketPriceCheckConfig {
@@ -81,7 +88,7 @@ export function redactScript(script: ScriptDefinition): unknown {
     destination: { type: script.destination.type, chatId: script.destination.chatId, hasBotToken: Boolean(script.destination.botToken) },
     config: {
       type: script.config.type,
-      products: script.config.products,
+      products: script.config.products.map(({ id, name, productId, game }) => ({ id, name, productId, game })),
     },
     lastRunAt: script.lastRunAt,
     lastRunStatus: script.lastRunStatus,
