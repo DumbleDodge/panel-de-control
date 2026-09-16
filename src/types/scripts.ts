@@ -29,10 +29,7 @@ export interface CardmarketProductInput {
 }
 
 export interface CardmarketCredentialsInput {
-  appToken: string
-  appSecret: string
-  accessToken: string
-  accessTokenSecret: string
+  apiKey: string
 }
 
 export interface CreateScriptInput {

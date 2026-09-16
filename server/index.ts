@@ -350,7 +350,7 @@ app.post('/api/scripts', (req, res) => {
     destination?: { type?: string; botToken?: string; chatId?: string }
     config?: {
       type?: string
-      credentials?: { appToken?: string; appSecret?: string; accessToken?: string; accessTokenSecret?: string }
+      credentials?: { apiKey?: string }
       products?: { name?: string; productId?: string }[]
     }
   }
@@ -367,14 +367,8 @@ app.post('/api/scripts', (req, res) => {
     res.status(400).json({ error: 'Faltan el token del bot y el chat ID de Telegram.' })
     return
   }
-  if (
-    body.config?.type !== 'cardmarket-price-check' ||
-    !body.config.credentials?.appToken?.trim() ||
-    !body.config.credentials.appSecret?.trim() ||
-    !body.config.credentials.accessToken?.trim() ||
-    !body.config.credentials.accessTokenSecret?.trim()
-  ) {
-    res.status(400).json({ error: 'Faltan las credenciales de la API de Cardmarket.' })
+  if (body.config?.type !== 'cardmarket-price-check' || !body.config.credentials?.apiKey?.trim()) {
+    res.status(400).json({ error: 'Falta la API key de cardmarketapi.com.' })
     return
   }
   const products = (body.config.products ?? []).filter((product) => product.name?.trim() && product.productId?.trim())
@@ -390,12 +384,7 @@ app.post('/api/scripts', (req, res) => {
   }
   const config: ScriptConfig = {
     type: 'cardmarket-price-check',
-    credentials: {
-      appToken: body.config.credentials.appToken.trim(),
-      appSecret: body.config.credentials.appSecret.trim(),
-      accessToken: body.config.credentials.accessToken.trim(),
-      accessTokenSecret: body.config.credentials.accessTokenSecret.trim(),
-    },
+    credentials: { apiKey: body.config.credentials.apiKey.trim() },
     products: products.map((product) => ({
       id: crypto.randomUUID(),
       name: product.name!.trim(),
@@ -434,7 +423,7 @@ app.put('/api/scripts/:id', (req, res) => {
     schedule?: { type?: string; time?: string }
     destination?: { botToken?: string; chatId?: string }
     config?: {
-      credentials?: { appToken?: string; appSecret?: string; accessToken?: string; accessTokenSecret?: string }
+      credentials?: { apiKey?: string }
       products?: { name?: string; productId?: string }[]
     }
   }
@@ -459,10 +448,7 @@ app.put('/api/scripts/:id', (req, res) => {
     config: {
       ...current.config,
       credentials: {
-        appToken: body.config?.credentials?.appToken?.trim() || current.config.credentials.appToken,
-        appSecret: body.config?.credentials?.appSecret?.trim() || current.config.credentials.appSecret,
-        accessToken: body.config?.credentials?.accessToken?.trim() || current.config.credentials.accessToken,
-        accessTokenSecret: body.config?.credentials?.accessTokenSecret?.trim() || current.config.credentials.accessTokenSecret,
+        apiKey: body.config?.credentials?.apiKey?.trim() || current.config.credentials.apiKey,
       },
       products: products && products.length > 0 ? products : current.config.products,
     },

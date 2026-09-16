@@ -30,7 +30,7 @@ async function runCardmarketPriceCheck(script: ScriptDefinition): Promise<RunRes
       const guide = await fetchProductPriceGuide(credentials, product.productId)
       lines.push(`<b>${product.name}</b>`)
       lines.push(`Más barato: ${formatEuro(guide.low)}`)
-      lines.push(`Media 7 días: ${formatEuro(guide.avg7)}`)
+      lines.push(`Trend: ${formatEuro(guide.trend)}`)
       lines.push('')
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error desconocido'

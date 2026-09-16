@@ -35,10 +35,7 @@ export function CardmarketScriptFormDialog({
   const [time, setTime] = useState('09:00')
   const [botToken, setBotToken] = useState('')
   const [chatId, setChatId] = useState('')
-  const [appToken, setAppToken] = useState('')
-  const [appSecret, setAppSecret] = useState('')
-  const [accessToken, setAccessToken] = useState('')
-  const [accessTokenSecret, setAccessTokenSecret] = useState('')
+  const [apiKey, setApiKey] = useState('')
   const [products, setProducts] = useState<CardmarketProductInput[]>([{ ...EMPTY_PRODUCT }])
 
   useEffect(() => {
@@ -47,10 +44,7 @@ export function CardmarketScriptFormDialog({
     setTime(initialValue?.schedule.time ?? '09:00')
     setChatId(initialValue?.destination.chatId ?? '')
     setBotToken('')
-    setAppToken('')
-    setAppSecret('')
-    setAccessToken('')
-    setAccessTokenSecret('')
+    setApiKey('')
     setProducts(
       initialValue && initialValue.config.products.length > 0
         ? initialValue.config.products.map((product) => ({ name: product.name, productId: product.productId }))
@@ -67,10 +61,7 @@ export function CardmarketScriptFormDialog({
     /^\d{2}:\d{2}$/.test(time) &&
     chatId.trim().length > 0 &&
     (botToken.trim().length > 0 || hasBotToken) &&
-    (appToken.trim().length > 0 || hasCredentials) &&
-    (appSecret.trim().length > 0 || hasCredentials) &&
-    (accessToken.trim().length > 0 || hasCredentials) &&
-    (accessTokenSecret.trim().length > 0 || hasCredentials) &&
+    (apiKey.trim().length > 0 || hasCredentials) &&
     validProducts.length > 0
 
   const updateProduct = (index: number, patch: Partial<CardmarketProductInput>) => {
@@ -90,12 +81,7 @@ export function CardmarketScriptFormDialog({
         schedule: { type: 'daily', time },
         destination: { botToken: botToken.trim() || undefined, chatId: chatId.trim() },
         config: {
-          credentials: {
-            appToken: appToken.trim() || undefined,
-            appSecret: appSecret.trim() || undefined,
-            accessToken: accessToken.trim() || undefined,
-            accessTokenSecret: accessTokenSecret.trim() || undefined,
-          },
+          credentials: { apiKey: apiKey.trim() || undefined },
           products: validProducts,
         },
       }
@@ -107,12 +93,7 @@ export function CardmarketScriptFormDialog({
         destination: { type: 'telegram', botToken: botToken.trim(), chatId: chatId.trim() },
         config: {
           type: 'cardmarket-price-check',
-          credentials: {
-            appToken: appToken.trim(),
-            appSecret: appSecret.trim(),
-            accessToken: accessToken.trim(),
-            accessTokenSecret: accessTokenSecret.trim(),
-          },
+          credentials: { apiKey: apiKey.trim() },
           products: validProducts,
         },
       }
@@ -157,48 +138,17 @@ export function CardmarketScriptFormDialog({
           </div>
 
           <div className="border-border flex flex-col gap-3 rounded-lg border p-3">
-            <p className="text-foreground-strong text-sm font-semibold">Credenciales API de Cardmarket</p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field className="w-full">
-                <FieldLabel>App Token</FieldLabel>
-                <Input
-                  type="password"
-                  placeholder={hasCredentials ? '••••••••' : ''}
-                  value={appToken}
-                  onChange={(event) => setAppToken(event.target.value)}
-                />
-              </Field>
-              <Field className="w-full">
-                <FieldLabel>App Secret</FieldLabel>
-                <Input
-                  type="password"
-                  placeholder={hasCredentials ? '••••••••' : ''}
-                  value={appSecret}
-                  onChange={(event) => setAppSecret(event.target.value)}
-                />
-              </Field>
-              <Field className="w-full">
-                <FieldLabel>Access Token</FieldLabel>
-                <Input
-                  type="password"
-                  placeholder={hasCredentials ? '••••••••' : ''}
-                  value={accessToken}
-                  onChange={(event) => setAccessToken(event.target.value)}
-                />
-              </Field>
-              <Field className="w-full">
-                <FieldLabel>Access Token Secret</FieldLabel>
-                <Input
-                  type="password"
-                  placeholder={hasCredentials ? '••••••••' : ''}
-                  value={accessTokenSecret}
-                  onChange={(event) => setAccessTokenSecret(event.target.value)}
-                />
-              </Field>
-            </div>
-            {hasCredentials && (
-              <p className="text-foreground-muted mt-1.5 text-sm">Guardadas. Deja los campos en blanco para no cambiarlas.</p>
-            )}
+            <p className="text-foreground-strong text-sm font-semibold">Fuente: cardmarketapi.com</p>
+            <Field className="w-full">
+              <FieldLabel>API key</FieldLabel>
+              <Input
+                type="password"
+                placeholder={hasCredentials ? '••••••••  (guardada, déjala en blanco para no cambiarla)' : 'tu API key'}
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+              />
+              <FieldDescription>La consigues gratis en el dashboard de cardmarketapi.com.</FieldDescription>
+            </Field>
           </div>
 
           <div className="flex flex-col gap-2">
@@ -235,7 +185,7 @@ export function CardmarketScriptFormDialog({
               </div>
             ))}
             <p className="text-foreground-muted mt-1.5 text-sm">
-              El ID de producto es el número que aparece en la URL de Cardmarket (p. ej. .../Products/Singles/.../123456).
+              El ID de producto es el número que aparece en la URL de Cardmarket, en el parámetro ?idProduct= (o al final de la URL).
             </p>
           </div>
         </DialogBody>

@@ -20,10 +20,7 @@ export interface TelegramDestination {
 export type Destination = TelegramDestination
 
 export interface CardmarketCredentials {
-  appToken: string
-  appSecret: string
-  accessToken: string
-  accessTokenSecret: string
+  apiKey: string
 }
 
 export interface CardmarketProduct {
@@ -89,12 +86,7 @@ export function redactScript(script: ScriptDefinition): unknown {
     config: {
       type: script.config.type,
       products: script.config.products,
-      hasCredentials: Boolean(
-        script.config.credentials.appToken &&
-          script.config.credentials.appSecret &&
-          script.config.credentials.accessToken &&
-          script.config.credentials.accessTokenSecret,
-      ),
+      hasCredentials: Boolean(script.config.credentials.apiKey),
     },
     lastRunAt: script.lastRunAt,
     lastRunStatus: script.lastRunStatus,
