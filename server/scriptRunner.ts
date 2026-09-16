@@ -27,7 +27,7 @@ async function runCardmarketPriceCheck(script: ScriptDefinition): Promise<RunRes
 
   for (const product of products) {
     try {
-      const guide = await fetchProductPriceGuide(credentials, product.productId)
+      const guide = await fetchProductPriceGuide(credentials.apiKey, product.productId)
       lines.push(`<b>${product.name}</b>`)
       lines.push(`Más barato: ${formatEuro(guide.low)}`)
       lines.push(`Trend: ${formatEuro(guide.trend)}`)

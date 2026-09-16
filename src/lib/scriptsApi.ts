@@ -1,4 +1,4 @@
-import type { CreateScriptInput, ScriptSummary, UpdateScriptInput } from '../types/scripts'
+import type { CardmarketSearchResult, CreateScriptInput, ScriptSummary, UpdateScriptInput } from '../types/scripts'
 import { parseJson, parseVoid } from './api'
 
 export function getScripts(): Promise<{ scripts: ScriptSummary[] }> {
@@ -27,4 +27,17 @@ export function removeScript(id: string): Promise<void> {
 
 export function runScriptNow(id: string): Promise<{ ok: boolean; message: string }> {
   return fetch(`/api/scripts/${id}/run`, { method: 'POST' }).then((res) => parseJson<{ ok: boolean; message: string }>(res))
+}
+
+export function searchCardmarketProducts(input: {
+  query: string
+  game?: string
+  apiKey?: string
+  scriptId?: string
+}): Promise<{ results: CardmarketSearchResult[] }> {
+  return fetch('/api/cardmarket/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  }).then((res) => parseJson<{ results: CardmarketSearchResult[] }>(res))
 }

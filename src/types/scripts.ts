@@ -28,6 +28,14 @@ export interface CardmarketProductInput {
   productId: string
 }
 
+export interface CardmarketSearchResult {
+  id: string
+  name: string
+  game: string
+  code?: string
+  expansion?: string
+}
+
 export interface CardmarketCredentialsInput {
   apiKey: string
 }

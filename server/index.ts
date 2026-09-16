@@ -9,6 +9,7 @@ import { loadProxmoxConfig, loadTautulliConfig, saveProxmoxConfig, saveTautulliC
 import { fetchFavicon } from './favicon.ts'
 import type { Note, NoteCategory, Task } from './notesStore.ts'
 import { isValidCategory, loadNotesData, saveNotesData } from './notesStore.ts'
+import { searchProducts } from './cardmarketClient.ts'
 import { proxmoxRequest } from './proxmoxClient.ts'
 import { fetchProxmoxSummary } from './proxmoxSummary.ts'
 import { startScheduler } from './scheduler.ts'
@@ -337,6 +338,32 @@ function findScript(id: string) {
   const index = data.scripts.findIndex((script) => script.id === id)
   return { data, index }
 }
+
+app.post('/api/cardmarket/search', async (req, res) => {
+  const body = req.body as { apiKey?: string; scriptId?: string; query?: string; game?: string }
+  if (!body.query?.trim()) {
+    res.status(400).json({ error: 'Falta el texto de búsqueda.' })
+    return
+  }
+
+  let apiKey = body.apiKey?.trim()
+  if (!apiKey && body.scriptId) {
+    const data = loadScriptsData()
+    const script = data.scripts.find((item) => item.id === body.scriptId)
+    apiKey = script?.config.credentials.apiKey
+  }
+  if (!apiKey) {
+    res.status(400).json({ error: 'Falta la API key de cardmarketapi.com.' })
+    return
+  }
+
+  try {
+    const results = await searchProducts(apiKey, body.query.trim(), body.game?.trim() || undefined)
+    res.json({ results })
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Error desconocido' })
+  }
+})
 
 app.get('/api/scripts', (_req, res) => {
   const data = loadScriptsData()

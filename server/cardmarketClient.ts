@@ -1,5 +1,3 @@
-import type { CardmarketCredentials } from './scriptsStore.ts'
-
 export class CardmarketError extends Error {}
 
 export interface ProductPriceGuide {
@@ -9,6 +7,14 @@ export interface ProductPriceGuide {
   currency: string
 }
 
+export interface ProductSearchResult {
+  id: string
+  name: string
+  game: string
+  code?: string
+  expansion?: string
+}
+
 interface RawCardResponse {
   name?: string
   currency?: string
@@ -16,23 +22,30 @@ interface RawCardResponse {
     from?: number | null
     trend?: number | null
   }
-  error?: string
+}
+
+interface RawSearchResponse {
+  results?: {
+    id?: string | number
+    name?: string
+    game?: string
+    code?: string
+    expansion?: string
+  }[]
 }
 
 const REQUEST_TIMEOUT_MS = 20_000
 
-export async function fetchProductPriceGuide(credentials: CardmarketCredentials, productId: string): Promise<ProductPriceGuide> {
-  const url = `https://cardmarketapi.com/api/v1/card/${encodeURIComponent(productId)}`
-
+async function cardmarketFetch(url: URL, apiKey: string, context: string): Promise<string> {
   let res: Response
   try {
     res = await fetch(url, {
-      headers: { 'X-API-Key': credentials.apiKey },
+      headers: { 'X-API-Key': apiKey },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
   } catch (err) {
     if (err instanceof Error && err.name === 'TimeoutError') {
-      throw new CardmarketError(`cardmarketapi.com no respondió en ${REQUEST_TIMEOUT_MS / 1000}s para el producto ${productId}`)
+      throw new CardmarketError(`cardmarketapi.com no respondió en ${REQUEST_TIMEOUT_MS / 1000}s (${context})`)
     }
     throw new CardmarketError(`No se pudo contactar con cardmarketapi.com: ${err instanceof Error ? err.message : 'Error desconocido'}`)
   }
@@ -46,8 +59,15 @@ export async function fetchProductPriceGuide(credentials: CardmarketCredentials,
     } catch {
       // rawBody wasn't JSON — use it as-is
     }
-    throw new CardmarketError(`cardmarketapi.com respondió ${res.status} para el producto ${productId}: ${detail.slice(0, 300)}`)
+    throw new CardmarketError(`cardmarketapi.com respondió ${res.status} (${context}): ${detail.slice(0, 300)}`)
   }
+
+  return rawBody
+}
+
+export async function fetchProductPriceGuide(apiKey: string, productId: string): Promise<ProductPriceGuide> {
+  const url = new URL(`https://cardmarketapi.com/api/v1/card/${encodeURIComponent(productId)}`)
+  const rawBody = await cardmarketFetch(url, apiKey, `producto ${productId}`)
 
   let data: RawCardResponse
   try {
@@ -62,4 +82,29 @@ export async function fetchProductPriceGuide(credentials: CardmarketCredentials,
     trend: data.prices?.trend ?? null,
     currency: data.currency ?? 'EUR',
   }
+}
+
+export async function searchProducts(apiKey: string, query: string, game?: string): Promise<ProductSearchResult[]> {
+  const url = new URL('https://cardmarketapi.com/api/v1/search')
+  url.searchParams.set('q', query)
+  if (game) url.searchParams.set('game', game)
+
+  const rawBody = await cardmarketFetch(url, apiKey, `búsqueda "${query}"`)
+
+  let data: RawSearchResponse
+  try {
+    data = JSON.parse(rawBody) as RawSearchResponse
+  } catch {
+    throw new CardmarketError('Respuesta no válida (no-JSON) de cardmarketapi.com en la búsqueda')
+  }
+
+  return (data.results ?? [])
+    .filter((result) => result.id !== undefined && result.name)
+    .map((result) => ({
+      id: String(result.id),
+      name: result.name!,
+      game: result.game ?? '',
+      code: result.code,
+      expansion: result.expansion,
+    }))
 }

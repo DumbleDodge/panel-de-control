@@ -1,4 +1,4 @@
-import { Plus, Trash } from '@appica/icons-react'
+import { CircleX, Plus, Search, Trash } from '@appica/icons-react'
 import { Button } from '@appica/ui-react/button'
 import {
   Dialog,
@@ -11,8 +11,25 @@ import {
 } from '@appica/ui-react/dialog'
 import { Field, FieldDescription, FieldLabel } from '@appica/ui-react/field'
 import { Input } from '@appica/ui-react/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@appica/ui-react/select'
 import { useEffect, useState } from 'react'
-import type { CardmarketProductInput, CreateScriptInput, ScriptSummary, UpdateScriptInput } from '../../types/scripts'
+import { searchCardmarketProducts } from '../../lib/scriptsApi'
+import type {
+  CardmarketProductInput,
+  CardmarketSearchResult,
+  CreateScriptInput,
+  ScriptSummary,
+  UpdateScriptInput,
+} from '../../types/scripts'
+
+const GAME_OPTIONS = [
+  { value: 'all', label: 'Todos los juegos' },
+  { value: 'magic', label: 'Magic' },
+  { value: 'pokemon', label: 'Pokémon' },
+  { value: 'one-piece', label: 'One Piece' },
+  { value: 'yugioh', label: 'Yu-Gi-Oh!' },
+  { value: 'lorcana', label: 'Lorcana' },
+]
 
 interface CardmarketScriptFormDialogProps {
   open: boolean
@@ -38,6 +55,12 @@ export function CardmarketScriptFormDialog({
   const [apiKey, setApiKey] = useState('')
   const [products, setProducts] = useState<CardmarketProductInput[]>([{ ...EMPTY_PRODUCT }])
 
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchGame, setSearchGame] = useState('all')
+  const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const [searchResults, setSearchResults] = useState<CardmarketSearchResult[] | null>(null)
+
   useEffect(() => {
     if (!open) return
     setName(initialValue?.name ?? '')
@@ -50,6 +73,9 @@ export function CardmarketScriptFormDialog({
         ? initialValue.config.products.map((product) => ({ name: product.name, productId: product.productId }))
         : [{ ...EMPTY_PRODUCT }],
     )
+    setSearchQuery('')
+    setSearchResults(null)
+    setSearchError(null)
   }, [open, initialValue])
 
   const hasBotToken = initialValue?.destination.hasBotToken ?? false
@@ -70,6 +96,41 @@ export function CardmarketScriptFormDialog({
 
   const removeProduct = (index: number) => {
     setProducts((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  const handleSearch = async () => {
+    if (!searchQuery.trim()) return
+    if (!apiKey.trim() && !hasCredentials) {
+      setSearchError('Escribe primero la API key de arriba (hace falta para buscar).')
+      return
+    }
+    setSearching(true)
+    setSearchError(null)
+    try {
+      const { results } = await searchCardmarketProducts({
+        query: searchQuery.trim(),
+        game: searchGame === 'all' ? undefined : searchGame,
+        apiKey: apiKey.trim() || undefined,
+        scriptId: apiKey.trim() ? undefined : initialValue?.id,
+      })
+      setSearchResults(results)
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : 'Error desconocido')
+      setSearchResults(null)
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  const addProductFromResult = (result: CardmarketSearchResult) => {
+    const entry: CardmarketProductInput = { name: result.name, productId: result.id }
+    setProducts((prev) => {
+      const emptyIndex = prev.findIndex((product) => !product.name.trim() && !product.productId.trim())
+      if (emptyIndex !== -1) return prev.map((product, i) => (i === emptyIndex ? entry : product))
+      return [...prev, entry]
+    })
+    setSearchResults(null)
+    setSearchQuery('')
   }
 
   const handleSubmit = () => {
@@ -159,6 +220,67 @@ export function CardmarketScriptFormDialog({
                 Añadir producto
               </Button>
             </div>
+
+            <div className="bg-background-muted/40 flex flex-col gap-2 rounded-md p-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  placeholder="Buscar producto por nombre..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  onKeyDown={(event) => event.key === 'Enter' && handleSearch()}
+                  className="min-w-[160px] flex-1"
+                />
+                <Select value={searchGame} onValueChange={(value) => setSearchGame(value as string)}>
+                  <SelectTrigger className="w-40">
+                    <SelectValue>
+                      {(value: string) => GAME_OPTIONS.find((option) => option.value === value)?.label ?? 'Todos los juegos'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {GAME_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button variant="outline" size="sm" onClick={handleSearch} disabled={searching || !searchQuery.trim()}>
+                  <Search data-icon="start" />
+                  {searching ? 'Buscando…' : 'Buscar'}
+                </Button>
+              </div>
+
+              {searchError && (
+                <p className="text-error flex items-center gap-1.5 text-xs">
+                  <CircleX className="size-3.5" />
+                  {searchError}
+                </p>
+              )}
+
+              {searchResults && (
+                <ul className="border-border divide-border max-h-48 divide-y overflow-y-auto rounded-md border">
+                  {searchResults.length === 0 ? (
+                    <li className="text-foreground-muted p-2 text-xs">Sin resultados.</li>
+                  ) : (
+                    searchResults.map((result) => (
+                      <li key={result.id}>
+                        <button
+                          type="button"
+                          onClick={() => addProductFromResult(result)}
+                          className="hover:bg-background-muted flex w-full flex-col items-start gap-0.5 p-2 text-left"
+                        >
+                          <span className="text-foreground-strong text-sm font-medium">{result.name}</span>
+                          <span className="text-foreground-muted text-xs">
+                            {[result.expansion, result.code, `id ${result.id}`].filter(Boolean).join(' · ')}
+                          </span>
+                        </button>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              )}
+            </div>
+
             {products.map((product, index) => (
               <div key={index} className="flex items-center gap-2">
                 <Input
