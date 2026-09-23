@@ -22,4 +22,4 @@ npm start              # sirve dist/ y la API en el mismo puerto (API_PORT, por 
 
 ## Despliegue
 
-Ver [deploy/README.md](deploy/README.md) para instalarlo en un LXC de Proxmox con `systemd` y un script de actualización de un solo comando.
+Ver [deploy/README.md](deploy/README.md) para instalarlo en un LXC de Proxmox con `systemd` y un script de actualización de un solo comando, y [docs/deployment.md](docs/deployment.md) para cómo está desplegado ahora mismo (rutas, servicio, dónde viven los datos).
